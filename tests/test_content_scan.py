@@ -594,3 +594,15 @@ def test_a_context_never_shows_the_next_value_in_a_list_unmasked(tmp_path):
     for f in findings:
         assert first not in f.context and second not in f.context
     assert "[" + tc[0].masked_value + "]" in tc[0].context and "John Roe" in tc[0].context
+
+
+def test_a_context_cut_through_the_next_value_shows_none_of_its_digits(tmp_path):
+    import re
+    ids = [_synthetic_tc(f"1{i:02d}456789") for i in range(1, 8)]
+    for pad in range(0, 40):
+        doc = tmp_path / f"rows{pad}.txt"
+        doc.write_text("\n".join(f"{i}. T.C. Kimlik No: {v} {'x' * pad} Ankara" for i, v in enumerate(ids, 1)),
+                       encoding="utf-8")
+        contexts = " ".join(f.context for f in scan_document(str(doc), "txt", categories={"tc_kimlik"}))
+        runs = re.findall(r"\d{4,}", contexts)
+        assert not [r for r in runs if any(r in v for v in ids)], (pad, runs)
