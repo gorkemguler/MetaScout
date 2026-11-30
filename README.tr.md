@@ -48,6 +48,7 @@
 - [Kişisel veri (PII) içerik taraması](#kişisel-veri-içerik-taraması-opsiyonel)
   - [Görsel (ıslak) imza tespiti](#görsel-ıslak-imza-tespiti--deneysel-ayrıca-opsiyonel)
   - [Taranmış belgeler için OCR](#taranmış-belgeler-için-ocr)
+- [InkScout ile içerik incelemesi](#inkscout-ile-içerik-incelemesi-opsiyonel)
 - [Kritik / hassas dosya keşfi](#kritik--hassas-dosya-keşfi-opsiyonel)
 - [Sitedeki görseller](#sitedeki-görseller-opsiyonel)
 - [PDF raporu](#pdf-raporu-opsiyonel)
@@ -1021,6 +1022,25 @@ bu da e-posta regex'ini atlatmaya yetti — OCR kaynaklı bulguları, hiçbir
 şey bulamamaya göre gerçek bir iyileşme olarak görün, gerçek bir metin
 katmanınınki kadar güvenilir değil.
 
+## InkScout ile içerik incelemesi (opsiyonel)
+
+`--scan-content` tarama sırasında desen arar. **İnceleme** daha ileri gider: [InkScout](https://github.com/gorkemguler/InkScout)
+taramanın bulduğu her belgeyi okur — MetaScout'un indirmediklerini indirir, sitede artık olmayanları Wayback
+Machine'den alır — eski `.doc`/`.xls` dosyaları ve taranmış belgeler dahil; TC kimlik numaraları, düz metinde
+parolalar, IBAN, kart numaraları, ıslak imzalar ve kişisel veriler için sıralı bir inceleme kuyruğu yazar.
+Kuyruktaki her değer maskelidir.
+
+```bash
+pip install -e ".[review]"
+metascout scan ornek.com.tr --review         # taramanın hemen ardından
+metascout review ./metascout_output          # ya da sonra, mevcut bir çıktı üzerinde
+```
+
+Kuyruk `REPORT_DIR/review/review.md`, taranmış sayfaların görüntüleri `review/sheets/` altındadır. Her kayıt
+bağlamında okunana kadar adaydır; doğrulanan bulgular `findings.json`'a yazılır ve
+`inkscout report REPORT_DIR/review findings.json` bunları her belgeye doğrudan linkli HTML/Markdown rapora
+çevirir. InkScout, doğrulama adımını birlikte yürüten bir Claude skill'iyle gelir.
+
 ## Kritik / hassas dosya keşfi (opsiyonel)
 
 Yukarıdaki her şey — `--filetypes`, dork arama dahil — *belge* türlerini
@@ -1203,6 +1223,7 @@ metascout api --help
 metascout mcp --help
 metascout local-scan --help
 metascout visual-signature-scan --help
+metascout review --help
 metascout diff --help
 metascout pdf --help
 metascout update --help

@@ -235,6 +235,13 @@ def main() -> None:
 )
 @click.option("--max-images", default=200, show_default=True, help="Maximum pictures to download and read with --images; separate from --max-docs.")
 @click.option(
+    "--review/--no-review", default=False,
+    help="After the scan, read every document it found with InkScout and write a ranked, masked review "
+    "queue (REPORT_DIR/review/review.md) of ID numbers, passwords, IBANs, signatures and personal data to "
+    "verify. Needs the JSON report and pip install 'metascout[review]'. Same as running `metascout review` "
+    "on the output directory afterwards.",
+)
+@click.option(
     "--pdf-report/--no-pdf-report", default=False,
     help="Also write report.pdf — the same findings as a printable/shareable PDF, in --report-lang. "
     "Off by default; requires pip install 'metascout[pdf]'. An existing run can be turned into a PDF "
@@ -248,7 +255,7 @@ def scan(
     brave_api_key: str | None, json_report: bool, html_report: bool, report_lang: str,
     scan_content: bool, content_categories: str, visual_signature: bool,
     critical_files: bool, critical_file_types: str, images: bool, image_filetypes: str, max_images: int,
-    pdf_report: bool,
+    review: bool, pdf_report: bool,
 ) -> None:
     """Discover documents across one or more TARGETS and extract/analyze their metadata.
 
@@ -264,6 +271,12 @@ def scan(
 
     Only run this against sites you are authorized to test.
     """
+    if review:
+        from .review import INKSCOUT_AVAILABLE, INSTALL_HINT
+        if not json_report:
+            raise click.UsageError("--review reads the JSON report; drop --no-json-report.")
+        if not INKSCOUT_AVAILABLE:
+            raise click.UsageError(f"--review needs InkScout: {INSTALL_HINT}")
     all_targets = _collect_targets(targets, targets_file)
     manual_urls = _collect_urls(urls_file)
     if not all_targets:
@@ -333,6 +346,49 @@ def scan(
     if pdf_report:
         _write_pdf_report(json.loads(render_json_report(findings)),
                           os.path.join(cfg.output_dir, "report.pdf"), report_lang)
+
+    if review:
+        console.print()
+        _run_review(cfg.output_dir)
+
+
+def _run_review(report_dir: str, **kwargs) -> None:
+    from .review import run_review
+
+    result = run_review(report_dir, log=_cli_log, **kwargs)
+    console.print(
+        f"[green]Content review:[/green] {result.read}/{result.documents} document(s) read, "
+        f"{result.candidates} with candidates, {result.visual} to look at, {result.failed} not fetched"
+    )
+    console.print(f"[green]Review queue:[/green] {result.review_path}")
+    console.print("[dim]Every entry is a candidate until read in context. Write the verified findings to "
+                  "findings.json and run `inkscout report " + result.work_dir + " findings.json`.[/dim]")
+
+
+@main.command()
+@click.argument("report_dir", type=click.Path(exists=True, file_okay=False))
+@click.option("--work-dir", type=click.Path(), default=None, help="Where the review is kept. Defaults to REPORT_DIR/review.")
+@click.option("--archive/--no-archive", default=True, help="Fetch from the Wayback Machine what the site no longer serves.")
+@click.option("--sheets/--no-sheets", default=True, help="Render page images of scans (needs ImageMagick + Ghostscript).")
+@click.option("--max-download-mb", default=100, show_default=True)
+def review(report_dir: str, work_dir: str | None, archive: bool, sheets: bool, max_download_mb: int) -> None:
+    """Read the documents of a previous scan for ID numbers, passwords,
+    IBANs, signatures and personal data, and write a review queue.
+
+    REPORT_DIR is a scan's output directory (the one containing report.json).
+    Documents MetaScout already downloaded are reused; the rest are fetched,
+    from the Wayback Machine when the site no longer serves them.
+
+    Requires: pip install 'metascout[review]' (InkScout).
+    """
+    from .review import INKSCOUT_AVAILABLE, INSTALL_HINT
+
+    if not INKSCOUT_AVAILABLE:
+        raise click.UsageError(f"Content review needs InkScout: {INSTALL_HINT}")
+    try:
+        _run_review(report_dir, work_dir=work_dir, archive=archive, sheets=sheets, max_mb=max_download_mb)
+    except FileNotFoundError as exc:
+        raise click.UsageError(str(exc)) from exc
 
 
 @main.command("visual-signature-scan")

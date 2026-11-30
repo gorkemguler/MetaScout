@@ -95,6 +95,14 @@ pdf = [
     "reportlab>=4.0",
 ]
 
+# Opt-in content review (`metascout review`, `scan --review`): reads every
+# document a scan found with InkScout, a separate tool by the same author,
+# for ID numbers, passwords, IBANs, signatures and personal data, and writes
+# a ranked, masked review queue plus a linked findings report.
+review = [
+    "inkscout @ git+https://github.com/gorkemguler/InkScout.git",
+]
+
 [project.scripts]
 metascout = "metascout.cli:main"
 

@@ -48,6 +48,7 @@
 - [Content scanning for personal data (PII)](#content-scanning-for-personal-data-optional)
   - [Visual (wet) signature detection](#visual-wet-signature-detection--experimental-separately-opt-in)
   - [OCR fallback for scanned documents](#ocr-fallback-for-scanned-documents)
+- [Content review with InkScout](#content-review-with-inkscout-optional)
 - [Critical / sensitive files discovery](#critical--sensitive-files-discovery-optional)
 - [Pictures on the site](#pictures-on-the-site-optional)
 - [PDF report](#pdf-report-optional)
@@ -995,6 +996,25 @@ in the same test came back with a stray space inserted
 hits as a genuine improvement over finding nothing, not as reliable as a
 real text layer's.
 
+## Content review with InkScout (optional)
+
+`--scan-content` flags patterns while the scan runs. A **review** goes further: [InkScout](https://github.com/gorkemguler/InkScout)
+reads every document the scan found — fetching the ones MetaScout did not download, from the Wayback Machine
+when the site no longer serves them — including old `.doc`/`.xls` files and scans, and writes a ranked review
+queue of ID numbers, passwords in prose, IBANs, card numbers, wet signatures and personal data. Every value in
+it is masked.
+
+```bash
+pip install -e ".[review]"
+metascout scan example.com --review          # review right after the scan
+metascout review ./metascout_output          # or later, on an existing run
+```
+
+The queue is `REPORT_DIR/review/review.md`, with page images of scans in `review/sheets/`. Each entry is a
+candidate until someone reads it in context; write the verified findings to `findings.json` and
+`inkscout report REPORT_DIR/review findings.json` turns them into an HTML/Markdown report with a direct link
+to every document. InkScout ships a Claude skill that does the verification step with you.
+
 ## Critical / sensitive files discovery (optional)
 
 Everything above — `--filetypes`, dork search included — looks for
@@ -1171,6 +1191,7 @@ metascout api --help
 metascout mcp --help
 metascout local-scan --help
 metascout visual-signature-scan --help
+metascout review --help
 metascout diff --help
 metascout pdf --help
 metascout update --help
