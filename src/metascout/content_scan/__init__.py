@@ -54,6 +54,28 @@ def _context(text: str, start: int, end: int, masked: str) -> str:
     return " ".join(snippet.split())
 
 
+def _mask_all(text: str, matches: list[pii.RawMatch]) -> tuple[str, dict[int, tuple[int, int]]]:
+    """The text with every sensitive value already masked, and where each
+    match sits in it. A context is cut from this copy, so the text around
+    one ID number can't show the next one in the list unmasked."""
+    spans: dict[int, tuple[int, int]] = {}
+    out: list[str] = []
+    pos = shift = 0
+    for i, m in sorted(enumerate(matches), key=lambda im: (im[1].start, -im[1].end)):
+        if m.start < pos:  # overlaps a value already masked: it is inside that one
+            spans[i] = (m.start + shift, min(m.end, pos) + shift)
+            continue
+        replacement = m.masked if m.raw != m.masked else text[m.start:m.end]
+        out.append(text[pos:m.start])
+        new_start = m.start + shift
+        out.append(replacement)
+        shift += len(replacement) - (m.end - m.start)
+        spans[i] = (new_start, new_start + len(replacement))
+        pos = m.end
+    out.append(text[pos:])
+    return "".join(out), spans
+
+
 def scan_document(local_path: str, filetype: str, *, categories: set[str]) -> list[ContentFinding]:
     """Best-effort scan of one downloaded document's body text for personal
     data (PII) and signature hints. Opt-in (see ScanConfig.scan_content) and
@@ -95,18 +117,23 @@ def scan_document(local_path: str, filetype: str, *, categories: set[str]) -> li
         matches += pii.find_cloud_links(text)
         matches += pii.find_internal_hosts(text)
 
-    for m in matches:
+    keywords = pii.find_signature_keywords(text) if "signature" in categories else []
+    masked_text, spans = _mask_all(text, matches + keywords)
+
+    for i, m in enumerate(matches):
+        start, end = spans[i]
         findings.append(ContentFinding(
             document_url="", category=m.category, masked_value=m.masked,
-            context=_context(text, m.start, m.end, m.masked),
+            context=_context(masked_text, start, end, m.masked),
         ))
 
     if "signature" in categories:
-        for m in pii.find_signature_keywords(text):
+        for j, m in enumerate(keywords, start=len(matches)):
+            start, end = spans[j]
             findings.append(ContentFinding(
                 document_url="", category="signature",
                 masked_value=f'keyword: "{m.masked}"',
-                context=_context(text, m.start, m.end, m.masked),
+                context=_context(masked_text, start, end, m.masked),
             ))
         if filetype.lower() == "pdf" and has_pdf_digital_signature(local_path):
             findings.append(ContentFinding(

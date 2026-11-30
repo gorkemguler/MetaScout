@@ -576,3 +576,21 @@ def test_content_scan_dependencies_do_not_mention_signature_detect():
             patch("metascout.content_scan.PHONENUMBERS_AVAILABLE", True), \
             patch("metascout.content_scan.OCR_AVAILABLE", True):
         assert missing_dependencies({"signature"}) == []
+
+
+def _synthetic_tc(first9: str) -> str:
+    d = [int(c) for c in first9]
+    d10 = ((d[0] + d[2] + d[4] + d[6] + d[8]) * 7 - (d[1] + d[3] + d[5] + d[7])) % 10
+    return first9 + str(d10) + str((sum(d) + d10) % 10)
+
+
+def test_a_context_never_shows_the_next_value_in_a_list_unmasked(tmp_path):
+    first, second = _synthetic_tc("123456780"), _synthetic_tc("234567891")
+    doc = tmp_path / "list.txt"
+    doc.write_text(f"1 Jane Doe {first} Ankara\n2 John Roe {second} Izmir\n", encoding="utf-8")
+    findings = scan_document(str(doc), "txt", categories={"tc_kimlik", "signature"})
+    tc = [f for f in findings if f.category == "tc_kimlik"]
+    assert len(tc) == 2
+    for f in findings:
+        assert first not in f.context and second not in f.context
+    assert "[" + tc[0].masked_value + "]" in tc[0].context and "John Roe" in tc[0].context
